@@ -184,7 +184,7 @@
             <i class="fa-solid fa-xmark"></i>
           </button>
         </header>
-        <p class="cats__ayuda">Cambia el nombre escribiendo encima, ordénalas con las flechas o bórralas. Si borras una categoría que tiene productos, te pediré a cuál moverlos. Si le pones el nombre de otra que ya existe, se unen.</p>
+        <p class="cats__ayuda">Cambia el nombre escribiendo encima, ordénalas con las flechas o elimínalas con el botón «Eliminar». Si eliminas una categoría que tiene productos, te pediré a cuál moverlos. Si le pones el nombre de otra que ya existe, se unen.</p>
         <div class="cats__grid" id="catsGrid"></div>
         <footer class="alta__footer cats__footer">
           <button type="button" class="link-btn" id="catsRestaurar"><i class="fa-solid fa-rotate-left"></i> <span>Volver a las categorías del documento</span></button>
@@ -223,8 +223,8 @@
             <i class="fa-solid fa-tags"></i>
             <select id="fltCategoria" aria-label="Categoría"></select>
           </label>
-          <button class="icon-btn icon-btn--square" id="btnCategorias" title="Configurar categorías" aria-label="Configurar categorías" aria-expanded="false">
-            <i class="fa-solid fa-sliders"></i>
+          <button class="icon-btn" id="btnCategorias" title="Crear, renombrar, ordenar o eliminar categorías" aria-expanded="false">
+            <i class="fa-solid fa-sliders"></i><span>Categorías</span>
           </button>
           <label class="field field--select">
             <i class="fa-solid fa-arrow-down-wide-short"></i>

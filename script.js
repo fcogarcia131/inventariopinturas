@@ -137,6 +137,7 @@
     let estado = leer(KEY_ESTADO, null);
     if (!estado || typeof estado.items !== 'object') estado = { version: VERSION, items: {} };
     if (!Array.isArray(estado.extras)) estado.extras = [];
+    if (!Array.isArray(estado.eliminados)) estado.eliminados = [];
 
     let prefs = Object.assign(structuredClone(PREFS_DEFECTO), leer(KEY_PREFS, {}));
     prefs.filtros = Object.assign(structuredClone(PREFS_DEFECTO.filtros), prefs.filtros);
@@ -153,9 +154,29 @@
       },
 
       /** Sustituye todo el estado (usado al importar). */
-      replace(items, extras = [], categorias = null) {
-        estado = { version: VERSION, items, extras };
+      replace(items, extras = [], categorias = null, eliminados = []) {
+        estado = { version: VERSION, items, extras, eliminados };
         if (categorias) estado.categorias = categorias;
+        escribir(KEY_ESTADO, estado);
+      },
+
+      /** Vuelve a una copia completa anterior (para «Deshacer»). */
+      restaurarCopia(copia) {
+        estado = structuredClone(copia);
+        escribir(KEY_ESTADO, estado);
+      },
+
+      /* --- Productos del PDF que el usuario ha eliminado --- */
+      eliminados() { return estado.eliminados; },
+
+      /** Elimina un producto: los añadidos se borran, los del PDF se ocultan. */
+      eliminar(id) {
+        if (estado.extras.some((e) => e.id === id)) {
+          estado.extras = estado.extras.filter((e) => e.id !== id);
+        } else if (!estado.eliminados.includes(id)) {
+          estado.eliminados.push(id);
+        }
+        delete estado.items[id];
         escribir(KEY_ESTADO, estado);
       },
 
@@ -190,7 +211,7 @@
 
       /** Vuelve al estado original del PDF (conserva tema y preferencias visuales). */
       reset() {
-        estado = { version: VERSION, items: {}, extras: [] };
+        estado = { version: VERSION, items: {}, extras: [], eliminados: [] };
         localStorage.removeItem(KEY_ESTADO);
       },
 
@@ -219,7 +240,8 @@
     /** Reconstruye la lista base = PDF + productos añadidos por el usuario. */
     function recargar() {
       const extras = Store.extras().map((e, i) => ({ ...e, personalizado: true, _pos: 100000 + i }));
-      base = [...original, ...extras];
+      const eliminados = new Set(Store.eliminados());
+      base = [...original.filter((o) => !eliminados.has(o.id)), ...extras];
       porId = new Map(base.map((it) => [it.id, it]));
 
       // Categorías: las guardadas por el usuario o las del documento,
@@ -497,6 +519,9 @@
           <button class="btn-falta ${it.disponible ? '' : 'is-on'}" data-action="falta" aria-pressed="${!it.disponible}" title="${it.disponible ? 'Marcar que falta (comprar)' : 'Ya la tengo: volver a disponible'}">
             <i class="fa-solid ${it.disponible ? 'fa-cart-plus' : 'fa-check'}"></i> Falta
           </button>
+          <button class="icon-btn icon-btn--square btn-eliminar" data-action="eliminar" title="Eliminar del inventario" aria-label="Eliminar ${Utils.esc(it.nombre)} del inventario">
+            <i class="fa-solid fa-trash-can"></i><span class="btn-eliminar__txt">¿Eliminar?</span>
+          </button>
         </div>
         ${notaAbierta ? `
         <div class="row__editor ${it.foto ? 'has-foto' : ''}">
@@ -505,7 +530,7 @@
           ${it.personalizado ? `
           <div class="row__tools">
             <button class="btn btn--ghost" data-action="editar"><i class="fa-solid fa-pen"></i> Editar</button>
-            <button class="btn btn--ghost btn--danger" data-action="borrar"><i class="fa-solid fa-trash"></i> <span>Borrar</span></button>
+
           </div>` : ''}
         </div>` : ''}
       </article>`;
@@ -636,7 +661,11 @@
         const cuerpo = prefs.agrupar
           ? Inventory.agruparPorCategoria(items).map(([cat, lista]) => `
               <div class="group">
-                <h3 class="group__title">${Utils.esc(cat)} <span>${lista.length}</span></h3>
+                <h3 class="group__title">
+                  ${Utils.esc(cat)} <span>${lista.length}</span>
+                  <button type="button" class="group__btn" data-cat-tipo="${tipo}" data-cat-nombre="${Utils.esc(cat)}" data-cat-ir="renombrar" title="Renombrar categoría"><i class="fa-solid fa-pen"></i></button>
+                  <button type="button" class="group__btn group__btn--danger" data-cat-tipo="${tipo}" data-cat-nombre="${Utils.esc(cat)}" data-cat-ir="borrar" title="Eliminar categoría"><i class="fa-solid fa-trash-can"></i> Eliminar categoría</button>
+                </h3>
                 ${lista.map((it) => Templates.fila(it, notasAbiertas.has(it.id))).join('')}
               </div>`).join('')
           : `<div class="group">${items.map((it) => Templates.fila(it, notasAbiertas.has(it.id))).join('')}</div>`;
@@ -732,13 +761,23 @@
     }
 
     /* ---------- Avisos discretos ---------- */
-    function toast(texto, tipo = 'info') {
+    /** Aviso discreto. Con `deshacer` muestra un botón «Deshacer» durante unos segundos. */
+    function toast(texto, tipo = 'info', deshacer = null) {
       const iconos = { info: 'fa-circle-info', ok: 'fa-circle-check', error: 'fa-triangle-exclamation' };
       const t = document.createElement('div');
       t.className = `toast toast--${tipo}`;
       t.innerHTML = `<i class="fa-solid ${iconos[tipo]}"></i><span>${Utils.esc(texto)}</span>`;
+      const quitar = () => { t.classList.add('is-leaving'); setTimeout(() => t.remove(), 300); };
+      if (deshacer) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'toast__undo';
+        b.innerHTML = '<i class="fa-solid fa-rotate-left"></i> Deshacer';
+        b.addEventListener('click', () => { deshacer(); quitar(); }, { once: true });
+        t.appendChild(b);
+      }
       el.toasts.appendChild(t);
-      setTimeout(() => { t.classList.add('is-leaving'); setTimeout(() => t.remove(), 300); }, 2600);
+      setTimeout(quitar, deshacer ? 7000 : 2600);
     }
 
     /* ---------- Acciones sobre elementos ---------- */
@@ -791,6 +830,7 @@
         estado: Store.snapshot().items,
         extras: Store.extras(),
         categorias: Inventory.categoriasPorTipo(true),
+        eliminados: Store.eliminados(),
         inventario: Inventory.todos().map(({ _pos, foto, _catOriginal, ...resto }) => resto)
       };
       const blob = new Blob([JSON.stringify(datos, null, 2)], { type: 'application/json' });
@@ -835,7 +875,9 @@
       const categorias = cp && ca ? { pintura: cp, accesorio: ca } : null;
 
       const idsExtras = new Set(extras.map((x) => x.id));
-      const conocido = (id) => idsExtras.has(id) || (Inventory.existe(id) && !String(id).startsWith('u-'));
+      const idsPdf = new Set(INVENTARIO_INICIAL.map((i) => i.id));
+      const eliminados = (Array.isArray(datos?.eliminados) ? datos.eliminados : []).filter((id) => idsPdf.has(id));
+      const conocido = (id) => idsExtras.has(id) || idsPdf.has(id);
 
       // 2) Estado de cada elemento
       const items = {};
@@ -845,9 +887,9 @@
         if (typeof s.disponible === 'boolean') limpio.disponible = s.disponible;
         if (typeof s.favorito === 'boolean') limpio.favorito = s.favorito;
         if (typeof s.nota === 'string') limpio.nota = s.nota.slice(0, 2000);
-        if (typeof s.categoria === 'string' && s.categoria.trim() && !String(id).startsWith('u-')) {
-          const base = Inventory.item(id);
-          if (base && s.categoria !== base._catOriginal) limpio.categoria = s.categoria.slice(0, 40);
+        if (typeof s.categoria === 'string' && s.categoria.trim() && idsPdf.has(id)) {
+          const base = INVENTARIO_INICIAL.find((i) => i.id === id);
+          if (s.categoria !== base.categoria) limpio.categoria = s.categoria.slice(0, 40);
         }
         items[id] = limpio;
       };
@@ -860,7 +902,7 @@
       if (!n && !extras.length) {
         return toast('El archivo no contiene elementos de este inventario', 'error');
       }
-      Store.replace(items, extras, categorias);
+      Store.replace(items, extras, categorias, eliminados);
       Inventory.recargar();
       poblarCategorias();
       Alta.cerrar();
@@ -1228,15 +1270,27 @@
       let borrando = null;   // { tipo, nombre } con la confirmación abierta
       const errores = {};    // último error por tipo
 
-      function abrir() {
+      /**
+       * Abre el editor. Con `foco` = { tipo, nombre, accion } va directo a
+       * borrar o renombrar esa categoría (atajos de los títulos de grupo).
+       */
+      function abrir(foco = null) {
         Alta.cerrar();
         cambiarVista('inventario');
-        borrando = null;
+        borrando = foco && foco.accion === 'borrar' ? { tipo: foco.tipo, nombre: foco.nombre } : null;
         pintar();
         panel.hidden = false;
         btnAbrir.classList.add('is-on');
         btnAbrir.setAttribute('aria-expanded', 'true');
-        panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        const li = foco && grid.querySelector(`.cat-item[data-tipo="${foco.tipo}"][data-cat="${CSS.escape(foco.nombre)}"]`);
+        (li || panel).scrollIntoView({ behavior: 'smooth', block: li ? 'center' : 'start' });
+        if (li) {
+          li.classList.add('is-highlight');
+          setTimeout(() => {
+            if (foco.accion === 'renombrar') { const i = li.querySelector('.cat-item__nombre'); i.focus(); i.select(); }
+            else li.querySelector('[data-cat-destino], [data-cat-action="confirmar"]')?.focus({ preventScroll: true });
+          }, 350);
+        }
       }
 
       function cerrar() {
@@ -1258,16 +1312,16 @@
               </span>
               <input type="text" class="cat-item__nombre" value="${Utils.esc(nombre)}" maxlength="40" aria-label="Nombre de la categoría ${Utils.esc(nombre)}" data-original="${Utils.esc(nombre)}">
               <span class="cat-item__count" title="${n} ${Utils.plural(n, 'producto', 'productos')}">${n}</span>
-              <button type="button" class="icon-btn icon-btn--square btn--danger" data-cat-action="borrar" title="Borrar categoría" aria-label="Borrar ${Utils.esc(nombre)}"
-                ${n && !otras.length ? 'disabled' : ''}><i class="fa-solid fa-trash"></i></button>
+              <button type="button" class="btn btn--ghost btn--danger cat-item__del" data-cat-action="borrar" title="${n && !otras.length ? 'Crea otra categoría para poder mover sus productos' : 'Eliminar categoría'}" aria-label="Eliminar ${Utils.esc(nombre)}"
+                ${n && !otras.length ? 'disabled' : ''}><i class="fa-solid fa-trash-can"></i> <span>Eliminar</span></button>
             </div>
             ${conf ? `
             <div class="cat-item__confirm">
               ${n ? `<span>Mover ${n} ${Utils.plural(n, 'producto', 'productos')} a</span>
                 <label class="field field--select field--mini"><select data-cat-destino>
                   ${otras.map((c) => `<option value="${Utils.esc(c)}">${Utils.esc(c)}</option>`).join('')}
-                </select></label>` : `<span>¿Borrar «${Utils.esc(nombre)}»?</span>`}
-              <button type="button" class="btn btn--danger-solid" data-cat-action="confirmar">Borrar</button>
+                </select></label>` : `<span>¿Eliminar «${Utils.esc(nombre)}»?</span>`}
+              <button type="button" class="btn btn--danger-solid" data-cat-action="confirmar">Eliminar</button>
               <button type="button" class="btn btn--ghost" data-cat-action="cancelar">Cancelar</button>
             </div>` : ''}
           </li>`;
@@ -1332,7 +1386,7 @@
             const destino = li.querySelector('[data-cat-destino]')?.value;
             const err = Categorias.borrar(tipo, cat, destino);
             if (!err && prefs.filtros.categoria === cat) { prefs.filtros.categoria = destino || ''; Store.savePrefs(); }
-            aplicado(tipo, err, err ? null : `Categoría «${cat}» borrada${destino ? `; sus productos están ahora en «${destino}»` : ''}`);
+            aplicado(tipo, err, err ? null : `Categoría «${cat}» eliminada${destino ? `; sus productos están ahora en «${destino}»` : ''}`);
           }
         });
 
@@ -1379,25 +1433,41 @@
       return { abrir, cerrar, bind, pintar, visible: () => !panel.hidden };
     })();
 
-    /** Borrado de un producto propio, con confirmación en el propio botón. */
-    function borrarExtra(id, btn) {
+    /**
+     * Elimina un producto del inventario (del PDF o añadido).
+     * Primera pulsación: el botón pide confirmación. Segunda: elimina,
+     * con opción de «Deshacer» en el aviso.
+     */
+    function eliminarProducto(id, btn) {
       if (!btn.classList.contains('is-confirm')) {
+        document.querySelectorAll('.btn-eliminar.is-confirm').forEach((o) => o.classList.remove('is-confirm'));
         btn.classList.add('is-confirm');
-        btn.querySelector('span').textContent = '¿Seguro? Pulsa otra vez';
+        btn.closest('.row')?.classList.add('is-eliminando');
         setTimeout(() => {
           if (!btn.isConnected) return;
           btn.classList.remove('is-confirm');
-          btn.querySelector('span').textContent = 'Borrar';
+          btn.closest('.row')?.classList.remove('is-eliminando');
         }, 4000);
         return;
       }
       const it = Inventory.item(id);
-      Store.borrarExtra(id);
+      const copia = Store.snapshot();
+      Store.eliminar(id);
       notasAbiertas.delete(id);
+      refrescarTodo();
+      toast(`«${it ? it.nombre : 'Producto'}» eliminado del inventario`, 'ok', () => {
+        Store.restaurarCopia(copia);
+        refrescarTodo();
+        toast(`«${it ? it.nombre : 'Producto'}» recuperado`, 'ok');
+      });
+    }
+
+    /** Recarga datos y vuelve a pintar todo lo que depende de ellos. */
+    function refrescarTodo() {
       Inventory.recargar();
       poblarCategorias();
+      if (EditorCategorias.visible()) EditorCategorias.pintar();
       render();
-      toast(`«${it ? it.nombre : 'Producto'}» eliminado`, 'ok');
     }
 
     /* ---------- Registro de eventos ---------- */
@@ -1440,9 +1510,13 @@
         else if (btn.dataset.action === 'fav') toggleFavorito(id);
         else if (btn.dataset.action === 'nota') toggleNota(id);
         else if (btn.dataset.action === 'editar') Alta.abrir(id);
-        else if (btn.dataset.action === 'borrar') borrarExtra(id, btn);
+        else if (btn.dataset.action === 'eliminar') eliminarProducto(id, btn);
       };
-      el.listado.addEventListener('click', onClickLista);
+      el.listado.addEventListener('click', (e) => {
+        const g = e.target.closest('[data-cat-ir]');
+        if (g) return EditorCategorias.abrir({ tipo: g.dataset.catTipo, nombre: g.dataset.catNombre, accion: g.dataset.catIr });
+        onClickLista(e);
+      });
       el.listaCompra.addEventListener('click', onClickLista);
       el.listado.addEventListener('input', (e) => {
         if (e.target.dataset.action !== 'nota-texto') return;

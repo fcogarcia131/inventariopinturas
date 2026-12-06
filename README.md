@@ -18,11 +18,12 @@ Cada pintura es **un único bote de 50 ml**, así que no hay cantidades: cada el
   - **Accesorios**: código, nombre, categoría y notas, sin color.
   - Se propone la categoría según el color, y puedes crear categorías nuevas.
   - Los productos añadidos llevan la etiqueta «Añadido» y se pueden editar o borrar desde el botón de detalles de su fila, donde también se ve la foto.
-- 🗂️ **Categorías configurables** (botón de ajustes junto al filtro de categoría): puedes crearlas, renombrarlas, ordenarlas con flechas y borrarlas. Si borras una que tiene productos, eliges a qué categoría pasan. Si le pones a una categoría el nombre de otra que ya existe, se unen. También hay un botón para volver a las categorías del documento.
+- 🗑️ **Eliminar productos**: cada fila tiene un botón de papelera. Se pulsa dos veces para confirmar y el aviso ofrece **Deshacer** durante unos segundos. Funciona tanto con los productos del PDF como con los añadidos. Los del PDF vuelven si restableces el inventario.
+- 🗂️ **Categorías configurables** (botón **Categorías** junto al filtro de categoría, o los atajos «Eliminar categoría» y ✏️ en el título de cada grupo): puedes crearlas, renombrarlas, ordenarlas con flechas y borrarlas. Si borras una que tiene productos, eliges a qué categoría pasan. Si le pones a una categoría el nombre de otra que ya existe, se unen. También hay un botón para volver a las categorías del documento.
 - 🐱 Gatitos en la cabecera y en el pie de página.
 - ⭐ Favoritos y 📝 notas personales por elemento, que se guardan automáticamente.
 - **Exportar** e **Importar** el inventario en JSON, para pasar el estado de un dispositivo a otro.
-- **Restablecer inventario**: vuelve al estado original del PDF. Quita también los productos añadidos y los cambios de categorías. Para evitar ventanas emergentes, se confirma pulsando el botón dos veces.
+- **Restablecer inventario**: vuelve al estado original del PDF. Quita también los productos añadidos y los cambios de categorías, y recupera los productos eliminados. Para evitar ventanas emergentes, se confirma pulsando el botón dos veces.
 - Modo claro y modo oscuro, diseño responsive y cabecera fija.
 - Todo se guarda en **LocalStorage**, así que no se pierde nada al cerrar el navegador.
 

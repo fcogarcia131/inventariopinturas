@@ -846,3 +846,65 @@ h1, h2, h3 { margin: 0; }
   .icon-btn--primary .icon-btn__label { display: none; }
   .appbar__actions { gap: 4px; }
 }
+
+/* ==========================================================
+ * Eliminar productos y categorías
+ * ========================================================== */
+.row:not(.row--shop) { --cols: 32px 64px 82px minmax(130px, 1.2fr) 120px minmax(140px, 2fr) 116px 172px; }
+.row.row--acc { --cols: 32px 82px minmax(130px, 1.4fr) 120px minmax(140px, 2fr) 116px 172px; }
+
+.btn-eliminar { color: var(--text-3); gap: 6px; transition: all .18s var(--ease); }
+.btn-eliminar:hover { color: var(--falta); border-color: var(--falta); background: var(--falta-soft); }
+.btn-eliminar__txt { display: none; font-weight: 600; font-size: 12px; }
+.btn-eliminar.is-confirm {
+  width: auto; padding: 0 10px;
+  background: var(--falta); border-color: var(--falta); color: #fff;
+  animation: shake .35s;
+}
+.btn-eliminar.is-confirm .btn-eliminar__txt { display: inline; }
+.row.is-eliminando, .row.is-eliminando:hover { background: var(--falta-soft); }
+.row.is-eliminando .btn-falta { display: none; }
+
+/* Atajos de categoría en los títulos de grupo */
+.group__title { display: flex; align-items: center; gap: 6px; }
+.group__btn {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 24px; padding: 0 8px;
+  border: 1px solid transparent; border-radius: 6px;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 11px; font-weight: 600; text-transform: none; letter-spacing: 0;
+  opacity: .75;
+  transition: all .15s var(--ease);
+}
+.group__btn:first-of-type { margin-left: auto; }
+.group__btn:hover { opacity: 1; color: var(--text); background: var(--surface); border-color: var(--border); }
+.group__btn--danger:hover { color: var(--falta); border-color: var(--falta); background: var(--falta-soft); }
+.group__title > span { margin-left: 0; }
+
+.cat-item__del { height: 34px; padding: 0 10px; font-weight: 600; font-size: 13px; color: var(--text-2); }
+.cat-item__del:disabled { opacity: .4; cursor: not-allowed; }
+.cat-item.is-highlight { animation: highlight 1.6s var(--ease); }
+
+#btnCategorias span { font-weight: 500; }
+
+/* Aviso con «Deshacer» */
+.toasts { pointer-events: none; }
+.toast { pointer-events: auto; }
+.toast__undo {
+  margin-left: 6px;
+  padding: 4px 10px;
+  border: 1px solid currentColor; border-radius: 6px;
+  background: transparent; color: inherit;
+  font-weight: 700; font-size: 13px;
+}
+.toast__undo:hover { background: rgba(127, 127, 127, .25); }
+
+@media (max-width: 520px) {
+  .group__btn--danger { font-size: 0; gap: 0; }
+  .group__btn--danger i { font-size: 11px; }
+  .cat-item__del span { display: none; }
+}
+#btnCategorias { width: auto; padding: 0 12px; flex: none; }
+.filters .field { min-width: 130px; }
+.group__btn { opacity: 1; color: var(--text-2); }
