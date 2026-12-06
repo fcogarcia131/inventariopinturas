@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Gestor de inventario de pinturas y accesorios para miniaturas.">
+  <meta name="theme-color" content="#0f766e">
+  <title>Inventario de Pinturas · Isa</title>
+
+  <!-- Aplicar el tema guardado antes de pintar la página (evita parpadeo) -->
+  <script>
+    (function () {
+      try {
+        var prefs = JSON.parse(localStorage.getItem('isa-inventario-prefs') || '{}');
+        var tema = prefs.tema || (matchMedia('(prefers-color-scheme: dark)').matches ? 'oscuro' : 'claro');
+        document.documentElement.dataset.theme = tema;
+      } catch (e) { document.documentElement.dataset.theme = 'claro'; }
+    })();
+  </script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" referrerpolicy="no-referrer">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- ═══════════════ CABECERA FIJA ═══════════════ -->
+  <header class="appbar">
+    <div class="appbar__inner">
+      <div class="brand">
+        <span class="brand__logo"><i class="fa-solid fa-palette"></i></span>
+        <div class="brand__text">
+          <h1><span class="brand__largo">Inventario de </span>Pinturas</h1>
+          <span>Colección de Isa</span>
+        </div>
+      </div>
+
+      <!-- Gatitos decorativos de la cabecera -->
+      <div class="appbar__cats" aria-hidden="true"></div>
+
+      <nav class="tabs" role="tablist" aria-label="Vistas">
+        <button class="tab is-active" role="tab" data-view="inventario" aria-selected="true">
+          <i class="fa-solid fa-boxes-stacked"></i><span>Inventario</span>
+        </button>
+        <button class="tab" role="tab" data-view="compra" aria-selected="false">
+          <i class="fa-solid fa-cart-shopping"></i><span>Lista de compra</span>
+          <span class="tab__badge" id="badgeCompra">0</span>
+        </button>
+      </nav>
+
+      <div class="appbar__actions">
+        <button class="icon-btn icon-btn--primary" id="btnNuevo" title="Añadir pintura o accesorio" aria-label="Añadir producto">
+          <i class="fa-solid fa-plus"></i><span class="icon-btn__label">Añadir</span>
+        </button>
+        <button class="icon-btn" id="btnExportar" title="Exportar inventario (JSON)" aria-label="Exportar inventario">
+          <i class="fa-solid fa-file-export"></i><span class="icon-btn__label">Exportar</span>
+        </button>
+        <button class="icon-btn" id="btnImportar" title="Importar inventario (JSON)" aria-label="Importar inventario">
+          <i class="fa-solid fa-file-import"></i><span class="icon-btn__label">Importar</span>
+        </button>
+        <input type="file" id="inputImportar" accept="application/json,.json" hidden>
+        <button class="icon-btn icon-btn--danger" id="btnReset" title="Restablecer inventario" aria-label="Restablecer inventario">
+          <i class="fa-solid fa-rotate-left"></i><span class="icon-btn__label">Restablecer inventario</span>
+        </button>
+        <button class="icon-btn" id="btnTema" title="Cambiar tema" aria-label="Cambiar modo claro / oscuro">
+          <i class="fa-solid fa-moon"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+
+    <!-- ═══════════════ ESTADÍSTICAS ═══════════════ -->
+    <section class="stats" id="stats" aria-label="Estadísticas"></section>
+
+    <!-- ═══════════════ VISTA: INVENTARIO ═══════════════ -->
+    <section class="view is-active" id="view-inventario">
+
+      <!-- Formulario de alta / edición de productos propios -->
+      <section class="card alta" id="panelAlta" hidden aria-labelledby="altaTitulo">
+        <header class="alta__header">
+          <h2 id="altaTitulo"><i class="fa-solid fa-circle-plus"></i> <span>Nuevo producto</span></h2>
+          <button type="button" class="icon-btn icon-btn--square" id="altaCerrar" title="Cerrar" aria-label="Cerrar formulario">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </header>
+
+        <form id="formAlta" novalidate>
+          <div class="segmented" id="altaTipo" role="group" aria-label="Tipo de producto">
+            <button type="button" data-value="pintura" class="is-active"><i class="fa-solid fa-fill-drip"></i> Pintura</button>
+            <button type="button" data-value="accesorio"><i class="fa-solid fa-toolbox"></i> Accesorio</button>
+          </div>
+
+          <div class="alta__grid">
+            <!-- Foto y color (solo pinturas) -->
+            <div class="alta__foto" id="altaZonaFoto">
+              <label class="foto-drop" id="fotoDrop">
+                <input type="file" id="altaFoto" accept="image/*" hidden>
+                <canvas id="altaCanvas" hidden></canvas>
+                <span class="foto-drop__vacio" id="fotoVacio">
+                  <i class="fa-solid fa-camera"></i>
+                  <strong>Hacer foto o elegir imagen</strong>
+                  <small>Fotografía el bote o la etiqueta del color</small>
+                </span>
+              </label>
+              <p class="alta__hint" id="fotoHint" hidden><i class="fa-solid fa-eye-dropper"></i> Toca la foto para coger el color exacto de ese punto.</p>
+              <div class="color-pick">
+                <span class="swatch swatch--big" id="altaSwatch"></span>
+                <input type="color" id="altaColorPicker" value="#888888" aria-label="Ajustar color">
+                <label class="field field--hex">
+                  <i class="fa-solid fa-hashtag"></i>
+                  <input type="text" id="altaColor" placeholder="HEX, ej. 8A5A3C" maxlength="7" autocomplete="off" spellcheck="false">
+                </label>
+                <button type="button" class="link-btn" id="altaQuitarFoto" hidden><i class="fa-solid fa-trash-can"></i> Quitar foto</button>
+              </div>
+            </div>
+
+            <!-- Datos -->
+            <div class="alta__datos">
+              <label class="lbl" for="altaRef">Código / referencia</label>
+              <label class="field">
+                <i class="fa-solid fa-barcode"></i>
+                <input type="text" id="altaRef" placeholder="Ej. 70.950 (vacío si no tiene)" autocomplete="off">
+              </label>
+              <div class="alta__aviso" id="altaRefAviso" aria-live="polite"></div>
+
+              <label class="lbl" for="altaNombre">Nombre *</label>
+              <label class="field">
+                <i class="fa-solid fa-font"></i>
+                <input type="text" id="altaNombre" placeholder="Ej. Negro" autocomplete="off" required>
+              </label>
+
+              <div class="alta__fila">
+                <div>
+                  <label class="lbl" for="altaMarca">Marca / gama</label>
+                  <label class="field">
+                    <i class="fa-solid fa-copyright"></i>
+                    <input type="text" id="altaMarca" placeholder="Ej. Vallejo Model Color" list="listaMarcas" autocomplete="off">
+                  </label>
+                  <datalist id="listaMarcas"></datalist>
+                </div>
+                <div>
+                  <label class="lbl" for="altaCategoria">Categoría <small id="altaCatSugerida"></small></label>
+                  <label class="field field--select">
+                    <i class="fa-solid fa-tags"></i>
+                    <select id="altaCategoria"></select>
+                  </label>
+                  <label class="field" id="altaCatNuevaWrap" hidden>
+                    <i class="fa-solid fa-folder-plus"></i>
+                    <input type="text" id="altaCatNueva" placeholder="Nombre de la nueva categoría" autocomplete="off">
+                  </label>
+                </div>
+              </div>
+
+              <label class="lbl" for="altaUso">Uso / notas</label>
+              <label class="field field--area">
+                <textarea id="altaUso" rows="2" placeholder="Para qué la usas, dónde la compraste…"></textarea>
+              </label>
+
+              <span class="lbl">Estado</span>
+              <div class="segmented" id="altaEstado" role="group" aria-label="Estado">
+                <button type="button" data-value="disponible" class="is-active"><i class="fa-solid fa-circle-check"></i> La tengo</button>
+                <button type="button" data-value="falta"><i class="fa-solid fa-cart-plus"></i> Falta (comprar)</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="alta__error" id="altaError" aria-live="polite"></div>
+          <footer class="alta__footer">
+            <button type="button" class="btn btn--ghost" id="altaCancelar">Cancelar</button>
+            <button type="submit" class="btn btn--primary" id="altaGuardar"><i class="fa-solid fa-check"></i> <span>Añadir al inventario</span></button>
+          </footer>
+        </form>
+      </section>
+
+      <!-- Editor de categorías -->
+      <section class="card alta cats" id="panelCategorias" hidden aria-labelledby="catsTitulo">
+        <header class="alta__header">
+          <h2 id="catsTitulo"><i class="fa-solid fa-sliders"></i> Categorías</h2>
+          <button type="button" class="icon-btn icon-btn--square" id="catsCerrar" title="Cerrar" aria-label="Cerrar editor de categorías">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </header>
+        <p class="cats__ayuda">Cambia el nombre escribiendo encima, ordénalas con las flechas o bórralas. Si borras una categoría que tiene productos, te pediré a cuál moverlos. Si le pones el nombre de otra que ya existe, se unen.</p>
+        <div class="cats__grid" id="catsGrid"></div>
+        <footer class="alta__footer cats__footer">
+          <button type="button" class="link-btn" id="catsRestaurar"><i class="fa-solid fa-rotate-left"></i> <span>Volver a las categorías del documento</span></button>
+          <button type="button" class="btn btn--primary" id="catsListo"><i class="fa-solid fa-check"></i> Listo</button>
+        </footer>
+      </section>
+
+      <!-- Barra de filtros -->
+      <div class="filters" id="filtros">
+        <div class="filters__row">
+          <div class="segmented" data-filter="tipo" role="group" aria-label="Tipo">
+            <button data-value="todo" class="is-active"><i class="fa-solid fa-layer-group"></i> Todo</button>
+            <button data-value="pintura"><i class="fa-solid fa-fill-drip"></i> Pinturas</button>
+            <button data-value="accesorio"><i class="fa-solid fa-toolbox"></i> Accesorios</button>
+          </div>
+          <div class="segmented" data-filter="estado" role="group" aria-label="Estado">
+            <button data-value="todos" class="is-active">Todos</button>
+            <button data-value="disponible"><i class="fa-solid fa-circle-check"></i> Disponibles</button>
+            <button data-value="falta"><i class="fa-solid fa-cart-plus"></i> Faltan</button>
+          </div>
+          <button class="chip-toggle" id="fltFavoritos" aria-pressed="false" title="Solo favoritos">
+            <i class="fa-regular fa-star"></i> Favoritos
+          </button>
+        </div>
+
+        <div class="filters__row">
+          <label class="field field--grow">
+            <i class="fa-solid fa-magnifying-glass"></i>
+            <input type="search" id="fltNombre" placeholder="Buscar por nombre…" autocomplete="off">
+          </label>
+          <label class="field">
+            <i class="fa-solid fa-hashtag"></i>
+            <input type="search" id="fltReferencia" placeholder="Referencia…" autocomplete="off">
+          </label>
+          <label class="field field--select">
+            <i class="fa-solid fa-tags"></i>
+            <select id="fltCategoria" aria-label="Categoría"></select>
+          </label>
+          <button class="icon-btn icon-btn--square" id="btnCategorias" title="Configurar categorías" aria-label="Configurar categorías" aria-expanded="false">
+            <i class="fa-solid fa-sliders"></i>
+          </button>
+          <label class="field field--select">
+            <i class="fa-solid fa-arrow-down-wide-short"></i>
+            <select id="ordenCampo" aria-label="Ordenar por">
+              <option value="original">Orden del documento</option>
+              <option value="referencia">Ordenar: referencia</option>
+              <option value="nombre">Ordenar: nombre</option>
+              <option value="categoria">Ordenar: categoría</option>
+              <option value="estado">Ordenar: estado</option>
+            </select>
+          </label>
+          <button class="icon-btn icon-btn--square" id="ordenDir" title="Invertir orden" aria-label="Invertir orden">
+            <i class="fa-solid fa-arrow-up-a-z"></i>
+          </button>
+          <button class="chip-toggle" id="optAgrupar" aria-pressed="true" title="Agrupar por categoría">
+            <i class="fa-solid fa-folder-tree"></i> Agrupar
+          </button>
+          <button class="link-btn" id="btnLimpiarFiltros" title="Quitar filtros">
+            <i class="fa-solid fa-filter-circle-xmark"></i> Limpiar
+          </button>
+        </div>
+        <div class="filters__summary" id="resumenFiltros"></div>
+      </div>
+
+      <!-- Listado -->
+      <div id="listado" class="listado"></div>
+    </section>
+
+    <!-- ═══════════════ VISTA: LISTA DE COMPRA ═══════════════ -->
+    <section class="view" id="view-compra">
+      <div class="shop-header card">
+        <div class="shop-header__icon"><i class="fa-solid fa-basket-shopping"></i></div>
+        <div class="shop-header__text">
+          <h2 id="contadorCompra">Te faltan comprar 0 productos</h2>
+          <p>Marca un producto como comprado y volverá automáticamente al inventario disponible.</p>
+        </div>
+        <button class="btn btn--ghost" id="btnCopiarLista" title="Copiar lista al portapapeles">
+          <i class="fa-regular fa-copy"></i> Copiar lista
+        </button>
+      </div>
+      <div id="listaCompra" class="listado"></div>
+    </section>
+  </main>
+
+  <!-- Pie con gatitos asomados sobre el cartel -->
+  <footer class="footer">
+    <div class="footer__cats" aria-hidden="true"></div>
+    <div class="footer__board">
+      <p><i class="fa-solid fa-paw"></i> Inventario de pinturas de Isa</p>
+      <small>Cada pintura = 1 bote de 50 ml · Muestras de color orientativas · Datos guardados en este navegador</small>
+    </div>
+  </footer>
+
+  <!-- Avisos discretos (no bloqueantes) -->
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <script src="data.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>
