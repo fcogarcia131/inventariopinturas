@@ -908,3 +908,18 @@ h1, h2, h3 { margin: 0; }
 #btnCategorias { width: auto; padding: 0 12px; flex: none; }
 .filters .field { min-width: 130px; }
 .group__btn { opacity: 1; color: var(--text-2); }
+
+/* Categoría vacía en el listado */
+.group__vacio {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 10px;
+  padding: 14px 18px;
+  color: var(--text-2);
+  font-size: 13px;
+  border-bottom: 1px solid var(--border);
+  background: repeating-linear-gradient(-45deg, transparent 0 10px, var(--surface-2) 10px 20px);
+}
+.group__vacio > i { color: var(--text-3); font-size: 16px; }
+.group__vacio .btn { height: 32px; margin-left: auto; }
+@media (max-width: 520px) { .group__vacio .btn { margin-left: 0; width: 100%; justify-content: center; } }
+.filters .field { min-width: 120px; }
+.filters .field--grow { flex: 1 1 150px; }

@@ -638,48 +638,76 @@
     }
 
     /* ---------- Inventario ---------- */
+    /** Grupo de una categoría (con sus filas o con el aviso de categoría vacía). */
+    function grupoHTML(tipo, cat, lista) {
+      const atajos = `
+        <button type="button" class="group__btn" data-cat-tipo="${tipo}" data-cat-nombre="${Utils.esc(cat)}" data-cat-ir="renombrar" title="Renombrar categoría"><i class="fa-solid fa-pen"></i></button>
+        <button type="button" class="group__btn group__btn--danger" data-cat-tipo="${tipo}" data-cat-nombre="${Utils.esc(cat)}" data-cat-ir="borrar" title="Eliminar categoría"><i class="fa-solid fa-trash-can"></i> Eliminar categoría</button>`;
+      const cuerpo = lista.length
+        ? lista.map((it) => Templates.fila(it, notasAbiertas.has(it.id))).join('')
+        : `<div class="group__vacio">
+             <i class="fa-regular fa-folder-open"></i>
+             <span>Esta categoría está vacía.</span>
+             <button type="button" class="btn btn--ghost" data-cat-add data-cat-tipo="${tipo}" data-cat-nombre="${Utils.esc(cat)}">
+               <i class="fa-solid fa-plus"></i> Añadir ${tipo === 'pintura' ? 'una pintura' : 'un accesorio'} aquí
+             </button>
+           </div>`;
+      return `
+        <div class="group ${lista.length ? '' : 'group--vacio'}">
+          <h3 class="group__title">${Utils.esc(cat)} <span>${lista.length}</span>${atajos}</h3>
+          ${cuerpo}
+        </div>`;
+    }
+
     function renderInventario(todos) {
       const f = prefs.filtros;
       const visibles = Inventory.ordenar(Inventory.filtrar(todos, f), prefs.orden);
 
       el.resumen.textContent = `Mostrando ${visibles.length} de ${todos.length} ${Utils.plural(todos.length, 'elemento', 'elementos')}`;
 
-      if (!visibles.length) {
-        el.listado.innerHTML = Templates.vacio('fa-magnifying-glass', 'Sin resultados', 'Ningún elemento coincide con los filtros actuales.');
-        return;
-      }
+      // Las categorías vacías se muestran al agrupar, salvo que haya
+      // búsquedas o filtros de estado/favoritos (no tendría sentido).
+      const mostrarVacias = prefs.agrupar && !f.nombre.trim() && !f.referencia.trim() && f.estado === 'todos' && !f.favoritos;
+      const todasCats = Inventory.categoriasPorTipo(true);
+      const usadas = Inventory.categoriasPorTipo(false);
+      const vacias = (tipo) => (mostrarVacias && (f.tipo === 'todo' || f.tipo === tipo)
+        ? todasCats[tipo].filter((c) => !usadas[tipo].includes(c) && (!f.categoria || f.categoria === c))
+        : []);
 
       const bloques = [
         { tipo: 'pintura', titulo: 'Pinturas', icono: 'fa-fill-drip' },
         { tipo: 'accesorio', titulo: 'Accesorios', icono: 'fa-toolbox' }
       ];
 
-      el.listado.innerHTML = bloques.map(({ tipo, titulo, icono }) => {
+      const html = bloques.map(({ tipo, titulo, icono }) => {
         const items = visibles.filter((i) => i.tipo === tipo);
-        if (!items.length) return '';
+        const catsVacias = vacias(tipo);
+        if (!items.length && !catsVacias.length) return '';
         const faltan = items.filter((i) => !i.disponible).length;
-        const cuerpo = prefs.agrupar
-          ? Inventory.agruparPorCategoria(items).map(([cat, lista]) => `
-              <div class="group">
-                <h3 class="group__title">
-                  ${Utils.esc(cat)} <span>${lista.length}</span>
-                  <button type="button" class="group__btn" data-cat-tipo="${tipo}" data-cat-nombre="${Utils.esc(cat)}" data-cat-ir="renombrar" title="Renombrar categoría"><i class="fa-solid fa-pen"></i></button>
-                  <button type="button" class="group__btn group__btn--danger" data-cat-tipo="${tipo}" data-cat-nombre="${Utils.esc(cat)}" data-cat-ir="borrar" title="Eliminar categoría"><i class="fa-solid fa-trash-can"></i> Eliminar categoría</button>
-                </h3>
-                ${lista.map((it) => Templates.fila(it, notasAbiertas.has(it.id))).join('')}
-              </div>`).join('')
-          : `<div class="group">${items.map((it) => Templates.fila(it, notasAbiertas.has(it.id))).join('')}</div>`;
+
+        let cuerpo;
+        if (prefs.agrupar) {
+          const grupos = Inventory.agruparPorCategoria(items);
+          catsVacias.forEach((c) => grupos.push([c, []]));
+          const orden = todasCats[tipo];
+          grupos.sort((a, b) => orden.indexOf(a[0]) - orden.indexOf(b[0]));
+          cuerpo = grupos.map(([cat, lista]) => grupoHTML(tipo, cat, lista)).join('');
+        } else {
+          cuerpo = `<div class="group">${items.map((it) => Templates.fila(it, notasAbiertas.has(it.id))).join('')}</div>`;
+        }
 
         return `
           <section class="block card">
             <header class="block__header">
               <h2><i class="fa-solid ${icono}"></i> ${titulo}</h2>
-              <span class="block__meta">${items.length} ${Utils.plural(items.length, 'elemento', 'elementos')}${faltan ? ` · <b>${faltan} ${Utils.plural(faltan, 'falta', 'faltan')}</b>` : ''}</span>
+              <span class="block__meta">${items.length} ${Utils.plural(items.length, 'elemento', 'elementos')}${catsVacias.length ? ` · ${catsVacias.length} ${Utils.plural(catsVacias.length, 'categoría vacía', 'categorías vacías')}` : ''}${faltan ? ` · <b>${faltan} ${Utils.plural(faltan, 'falta', 'faltan')}</b>` : ''}</span>
             </header>
-            ${Templates.cabecera(tipo)}
+            ${items.length ? Templates.cabecera(tipo) : ''}
             ${cuerpo}
           </section>`;
       }).join('');
+
+      el.listado.innerHTML = html || Templates.vacio('fa-magnifying-glass', 'Sin resultados', 'Ningún elemento coincide con los filtros actuales.');
     }
 
     /* ---------- Lista de compra ---------- */
@@ -709,7 +737,7 @@
 
     /* ---------- Selector de categorías ---------- */
     function poblarCategorias() {
-      const cats = Inventory.categoriasPorTipo();
+      const cats = Inventory.categoriasPorTipo(true);
       const opt = (c) => `<option value="${Utils.esc(c)}">${Utils.esc(c)}</option>`;
       el.categoria.innerHTML = `
         <option value="">Todas las categorías</option>
@@ -984,11 +1012,13 @@
       let punto = null;        // punto elegido en la foto
 
       /* --- Apertura / cierre --- */
-      function abrir(id = null) {
+      /** Abre el formulario. `preset` = { tipo, categoria } para añadir directamente en una categoría. */
+      function abrir(id = null, preset = null) {
         EditorCategorias.cerrar();
         editandoId = id;
         const it = id ? Inventory.item(id) : null;
         limpiar();
+        if (!it && preset) { tipo = preset.tipo; catManual = true; }
         if (it) {
           tipo = it.tipo;
           disponible = it.disponible;
@@ -1002,7 +1032,7 @@
         }
         f.titulo.textContent = it ? 'Editar producto' : 'Nuevo producto';
         f.guardar.textContent = it ? 'Guardar cambios' : 'Añadir al inventario';
-        poblarSelects(it ? it.categoria : null);
+        poblarSelects(it ? it.categoria : (preset ? preset.categoria : null));
         syncTipoEstado();
         comprobarReferencia();
         cambiarVista('inventario');
@@ -1046,7 +1076,7 @@
         const sug = tipo === 'pintura' ? Utils.sugerirCategoria(Utils.parseHex(f.color.value)) : null;
         f.catSugerida.textContent = sug ? `· sugerida por el color` : '';
         if (catManual) return;
-        f.categoria.value = sug && cats.includes(sug) ? sug : (tipo === 'accesorio' ? 'Accesorios' : cats[0]);
+        f.categoria.value = sug && cats.includes(sug) ? sug : (tipo === 'accesorio' && cats.includes('Accesorios') ? 'Accesorios' : cats[0]);
         f.catNuevaWrap.hidden = true;
       }
 
@@ -1405,7 +1435,7 @@
           const tipo = form.dataset.tipo;
           const nombre = input.value;
           const err = Categorias.crear(tipo, nombre);
-          aplicado(tipo, err, err ? null : `Categoría «${nombre.trim()}» creada`);
+          aplicado(tipo, err, err ? null : `Categoría «${nombre.trim()}» creada. Ya aparece en el listado, vacía y lista para añadirle productos`);
           grid.querySelector(`.cat-nueva[data-tipo="${tipo}"] input`)?.focus();
         });
 
@@ -1513,6 +1543,8 @@
         else if (btn.dataset.action === 'eliminar') eliminarProducto(id, btn);
       };
       el.listado.addEventListener('click', (e) => {
+        const add = e.target.closest('[data-cat-add]');
+        if (add) return Alta.abrir(null, { tipo: add.dataset.catTipo, categoria: add.dataset.catNombre });
         const g = e.target.closest('[data-cat-ir]');
         if (g) return EditorCategorias.abrir({ tipo: g.dataset.catTipo, nombre: g.dataset.catNombre, accion: g.dataset.catIr });
         onClickLista(e);
